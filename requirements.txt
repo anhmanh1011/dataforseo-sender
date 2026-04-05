@@ -1,0 +1,3 @@
+dataforseo-client
+python-dotenv
+pytest
