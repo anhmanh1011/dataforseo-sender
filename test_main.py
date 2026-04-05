@@ -140,13 +140,12 @@ def test_classify_error_stop_codes():
         assert action == "stop", f"Expected 'stop' for code {code}"
 
 
-def test_classify_error_retry_codes():
-    """RETRY codes return 'retry' with correct wait time."""
-    from main import classify_error, RETRY_CODES
-    for code, expected_wait in RETRY_CODES.items():
-        action, wait = classify_error(code)
-        assert action == "retry", f"Expected 'retry' for code {code}"
-        assert wait == expected_wait, f"Expected wait {expected_wait}s for code {code}"
+def test_classify_error_unknown_codes_stop():
+    """Any non-success, non-STOP code also returns 'stop' (safe default)."""
+    from main import classify_error
+    for code in [40202, 40209, 50000, 50301, 50303]:
+        action, _ = classify_error(code)
+        assert action == "stop", f"Expected 'stop' for code {code}"
 
 
 def test_classify_error_success():
