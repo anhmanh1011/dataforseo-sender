@@ -130,3 +130,34 @@ def test_build_keyword():
     from main import build_keyword
     result = build_keyword("Hiscock Gallery")
     assert result == '"linkedin.com/in/" "Hiscock Gallery"'
+
+
+def test_classify_error_stop_codes():
+    """STOP codes return 'stop'."""
+    from main import classify_error, STOP_CODES
+    for code in STOP_CODES:
+        action, _ = classify_error(code)
+        assert action == "stop", f"Expected 'stop' for code {code}"
+
+
+def test_classify_error_retry_codes():
+    """RETRY codes return 'retry' with correct wait time."""
+    from main import classify_error, RETRY_CODES
+    for code, expected_wait in RETRY_CODES.items():
+        action, wait = classify_error(code)
+        assert action == "retry", f"Expected 'retry' for code {code}"
+        assert wait == expected_wait, f"Expected wait {expected_wait}s for code {code}"
+
+
+def test_classify_error_success():
+    """Success code 20000 returns 'ok'."""
+    from main import classify_error
+    action, _ = classify_error(20000)
+    assert action == "ok"
+
+
+def test_classify_error_unknown():
+    """Unknown codes return 'stop' (safe default)."""
+    from main import classify_error
+    action, _ = classify_error(99999)
+    assert action == "stop"
