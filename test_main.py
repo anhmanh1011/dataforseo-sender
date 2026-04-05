@@ -60,3 +60,73 @@ def test_save_batch_state_appends():
         assert lines[2].startswith("new2.com|task-id-new2|")
     finally:
         os.unlink(f.name_copy)
+
+
+def test_load_input_parses_correctly():
+    """load_input returns list of (domain, company_name) tuples."""
+    from main import load_input
+    with tempfile.NamedTemporaryFile(mode="w", suffix=".txt", delete=False) as f:
+        f.write("example.com|Example Corp\n")
+        f.write("test.co.uk|Test Ltd\n")
+        f.name_copy = f.name
+    try:
+        result = load_input(f.name_copy)
+        assert result == [("example.com", "Example Corp"), ("test.co.uk", "Test Ltd")]
+    finally:
+        os.unlink(f.name_copy)
+
+
+def test_load_input_skips_blank_lines():
+    """load_input ignores empty lines."""
+    from main import load_input
+    with tempfile.NamedTemporaryFile(mode="w", suffix=".txt", delete=False) as f:
+        f.write("example.com|Example Corp\n")
+        f.write("\n")
+        f.write("test.co.uk|Test Ltd\n")
+        f.name_copy = f.name
+    try:
+        result = load_input(f.name_copy)
+        assert len(result) == 2
+    finally:
+        os.unlink(f.name_copy)
+
+
+def test_load_input_strips_whitespace():
+    """load_input strips leading/trailing whitespace from fields."""
+    from main import load_input
+    with tempfile.NamedTemporaryFile(mode="w", suffix=".txt", delete=False) as f:
+        f.write("  example.com | Example Corp  \n")
+        f.name_copy = f.name
+    try:
+        result = load_input(f.name_copy)
+        assert result == [("example.com", "Example Corp")]
+    finally:
+        os.unlink(f.name_copy)
+
+
+def test_filter_pending_dedup():
+    """filter_pending removes domains already in state."""
+    from main import filter_pending
+    all_items = [
+        ("a.com", "Company A"),
+        ("b.com", "Company B"),
+        ("c.com", "Company C"),
+    ]
+    state = {"a.com", "c.com"}
+    result = filter_pending(all_items, state)
+    assert result == [("b.com", "Company B")]
+
+
+def test_filter_pending_empty_state():
+    """filter_pending returns all items when state is empty."""
+    from main import filter_pending
+    all_items = [("a.com", "A"), ("b.com", "B")]
+    result = filter_pending(all_items, set())
+    assert result == all_items
+
+
+def test_build_keyword():
+    """build_keyword formats the LinkedIn search query."""
+    from main import build_keyword
+    result = build_keyword("Hiscock Gallery")
+    assert result == '"linkedin.com/in/" "Hiscock Gallery"'
