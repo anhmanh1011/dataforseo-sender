@@ -160,3 +160,82 @@ def send_batch(
         save_batch_state(state_path, entries_to_save)
 
     return (sent_ok, failed)
+
+
+def main():
+    load_dotenv()
+
+    username = os.environ.get("DATAFORSEO_USERNAME")
+    password = os.environ.get("DATAFORSEO_PASSWORD")
+    base_url = os.environ.get("DATAFORSEO_BASE_URL", "https://sandbox.dataforseo.com")
+
+    if not username or not password:
+        print("Error: DATAFORSEO_USERNAME and DATAFORSEO_PASSWORD must be set in .env")
+        sys.exit(1)
+
+    state_path = "state_export.txt"
+    input_path = "input.txt"
+
+    print(f"Loading state from {state_path}...")
+    state = load_state(state_path)
+    print(f"  {len(state)} domains already processed.")
+
+    print(f"Loading input from {input_path}...")
+    all_items = load_input(input_path)
+    print(f"  {len(all_items)} domains total.")
+
+    pending = filter_pending(all_items, state)
+    skipped = len(all_items) - len(pending)
+    print(f"  {len(pending)} new to process, {skipped} skipped (already sent).")
+
+    if not pending:
+        print("Nothing to do. All domains already processed.")
+        return
+
+    batches = [
+        pending[i : i + BATCH_SIZE] for i in range(0, len(pending), BATCH_SIZE)
+    ]
+    total_batches = len(batches)
+
+    configuration = dfs_config.Configuration(
+        username=username,
+        password=password,
+        host=base_url,
+    )
+
+    total_sent = 0
+    total_failed = 0
+
+    with dfs_api_provider.ApiClient(configuration) as api_client:
+        serp_api = SerpApi(api_client)
+
+        for i, batch in enumerate(batches, 1):
+            print(f"Batch {i}/{total_batches} ({len(batch)} tasks)...")
+            try:
+                sent, failed = send_batch(serp_api, batch, state_path, state)
+                total_sent += sent
+                total_failed += failed
+                print(f"  Batch {i}/{total_batches}: sent {sent}, failed {failed}")
+            except SystemExit as e:
+                print(f"\n{e}")
+                total_remaining = sum(len(b) for b in batches[i:])
+                print(
+                    f"\nSummary: Total: {len(all_items)} | "
+                    f"Skipped (dedup): {skipped} | "
+                    f"Sent: {total_sent} | "
+                    f"Failed: {total_failed} | "
+                    f"Remaining: {total_remaining}"
+                )
+                sys.exit(1)
+
+    print(
+        f"\nSummary: Total: {len(all_items)} | "
+        f"Skipped (dedup): {skipped} | "
+        f"Sent: {total_sent} | "
+        f"Failed: {total_failed} | "
+        f"Remaining: 0"
+    )
+
+
+if __name__ == "__main__":
+    main()
