@@ -37,3 +37,28 @@ def save_batch_state(state_path: str, entries: list[tuple[str, str]]) -> None:
             f.write(f"{domain}|{task_id}|{now}\n")
         f.flush()
         os.fsync(f.fileno())
+
+
+def load_input(input_path: str) -> list[tuple[str, str]]:
+    items = []
+    with open(input_path, encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if not line:
+                continue
+            parts = line.split("|", 1)
+            if len(parts) == 2:
+                domain = parts[0].strip()
+                company = parts[1].strip()
+                items.append((domain, company))
+    return items
+
+
+def filter_pending(
+    all_items: list[tuple[str, str]], state: set[str]
+) -> list[tuple[str, str]]:
+    return [(d, c) for d, c in all_items if d not in state]
+
+
+def build_keyword(company_name: str) -> str:
+    return f'"linkedin.com/in/" "{company_name}"'
