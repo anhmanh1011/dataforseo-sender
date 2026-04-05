@@ -1,5 +1,17 @@
 import os
+import sys
+import time
 from datetime import datetime
+
+from dotenv import load_dotenv
+
+from dataforseo_client import configuration as dfs_config
+from dataforseo_client import api_client as dfs_api_provider
+from dataforseo_client.api.serp_api import SerpApi
+from dataforseo_client.models.serp_google_organic_task_post_request_info import (
+    SerpGoogleOrganicTaskPostRequestInfo,
+)
+from dataforseo_client.rest import ApiException
 
 
 BATCH_SIZE = 100
@@ -72,3 +84,79 @@ def classify_error(status_code: int) -> tuple[str, int]:
     if status_code in RETRY_CODES:
         return ("retry", RETRY_CODES[status_code])
     return ("stop", 0)
+
+
+def send_batch(
+    serp_api: SerpApi,
+    batch: list[tuple[str, str]],
+    state_path: str,
+    state_set: set[str],
+) -> tuple[int, int]:
+    """Send a batch of tasks. Returns (sent_ok, failed_count)."""
+    tasks = [
+        SerpGoogleOrganicTaskPostRequestInfo(
+            keyword=build_keyword(company_name),
+            tag=domain,
+        )
+        for domain, company_name in batch
+    ]
+
+    for attempt in range(1, MAX_RETRIES + 1):
+        try:
+            response = serp_api.google_organic_task_post(tasks)
+        except ApiException as e:
+            print(f"  API exception (attempt {attempt}/{MAX_RETRIES}): {e}")
+            if attempt < MAX_RETRIES:
+                time.sleep(5)
+                continue
+            return (0, len(batch))
+        except Exception as e:
+            print(f"  Network error (attempt {attempt}/{MAX_RETRIES}): {e}")
+            if attempt < MAX_RETRIES:
+                time.sleep(5)
+                continue
+            return (0, len(batch))
+
+        action, wait = classify_error(response.status_code)
+
+        if action == "stop":
+            print(
+                f"  STOP: {response.status_code} - {response.status_message}"
+            )
+            raise SystemExit(
+                f"Fatal API error {response.status_code}: {response.status_message}"
+            )
+
+        if action == "retry":
+            print(
+                f"  Retryable error {response.status_code} "
+                f"(attempt {attempt}/{MAX_RETRIES}), waiting {wait}s..."
+            )
+            if attempt < MAX_RETRIES:
+                time.sleep(wait)
+                continue
+            return (0, len(batch))
+
+        break
+
+    sent_ok = 0
+    failed = 0
+    entries_to_save = []
+
+    for i, task in enumerate(response.tasks):
+        domain = batch[i][0]
+        if task.status_code == 20100:
+            entries_to_save.append((domain, task.id))
+            state_set.add(domain)
+            sent_ok += 1
+        else:
+            print(
+                f"  Task failed for {domain}: "
+                f"{task.status_code} - {task.status_message}"
+            )
+            failed += 1
+
+    if entries_to_save:
+        save_batch_state(state_path, entries_to_save)
+
+    return (sent_ok, failed)
