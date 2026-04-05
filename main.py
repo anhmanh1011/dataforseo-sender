@@ -62,3 +62,13 @@ def filter_pending(
 
 def build_keyword(company_name: str) -> str:
     return f'"linkedin.com/in/" "{company_name}"'
+
+
+def classify_error(status_code: int) -> tuple[str, int]:
+    if status_code == 20000:
+        return ("ok", 0)
+    if status_code in STOP_CODES:
+        return ("stop", 0)
+    if status_code in RETRY_CODES:
+        return ("retry", RETRY_CODES[status_code])
+    return ("stop", 0)
